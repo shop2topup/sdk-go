@@ -1,0 +1,27 @@
+# Go has no upload step: `go get github.com/shop2topup/sdk-go@v1.2.3` reads the
+# tag straight from this public repository. This workflow tests the tagged code,
+# then asks the Go module proxy for the new version so it shows up on
+# pkg.go.dev and in `go get` without waiting for the first user.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: The tag must match the Version constant
+        run: grep -q "Version = \"${GITHUB_REF_NAME#v}\"" *.go
+      - run: go vet ./...
+      - run: go test -race ./...
+      - name: Announce the version to the Go module proxy
+        run: curl -sSf "https://proxy.golang.org/github.com/shop2topup/sdk-go/@v/${GITHUB_REF_NAME}.info"

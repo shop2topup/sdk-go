@@ -1,0 +1,24 @@
+# github.com/shop2topup/sdk-go
+
+> Official Go SDK for the Shop2Topup Reseller API: buy game top-ups and gift cards for your customers. Server-side only, Go 1.22+, standard library only. Money is always shop2topup.Money, a six-decimal string ("0.950000"), never a float64.
+
+The five main calls (ctx first on every call):
+
+1. `c.Catalog.Find(ctx, text, nil)` / `Catalog.Games` → `Catalog.Categories(ctx, &CategoriesParams{GameID})` → `Catalog.Packs(ctx, &PacksParams{CategoryID})`: pick a pack.
+2. `c.Catalog.Fields(ctx, categoryID)`: the inputs to ask the buyer (player_id, zone_id, server...); empty for gift cards.
+3. `c.Players.Check(ctx, shop2topup.CheckParams{PackID, PlayerID})`: top-ups only, show `PlayerName` before payment (gift cards skip it).
+4. `c.Orders.Buy(ctx, shop2topup.BuyParams{OrderID, PackID, Quantity, ExpectedPrice, Fields})`: `OrderID` from `shop2topup.NewOrderID()`, saved first; `ExpectedPrice` = the exact `Catalog.Price(...).Price` you showed (not the list price). Retrying with the same `OrderID` is always safe; make a new one only when `e.OrderMayExist()` is false (a ctx cancelled during `Buy` gives `CodeCancelled`, may exist: same id). `OrderMayExist()` speaks only for the call that returned it: after a crash or restart, read the saved id first (`c.Orders.Get`); found = your order, `ORDER_NOT_FOUND` = `Buy` again with the same id; never a new id because a resumed call was refused.
+5. `c.Orders.Wait(ctx, orderID, nil)` or webhooks (`shop2topup.VerifyWebhook(rawBody, header, &VerifyOptions{Secret})`): end state `completed`, `refunded` or `partial`. On `partial`, collect codes from `order.Codes` and from each unit's `Codes`. Webhook receivers answer the unsigned setup check (`X-Shop2Topup-Event: webhook.test` with no signature header) with 2xx and nothing else, verify everything else, save before answering 2xx (failed deliveries are tried 3 times in all), and are safe to run twice; top-ups send one message per unit, gift cards one when the order settles.
+
+Client: `c := shop2topup.New(os.Getenv("SHOP2TOPUP_API_KEY"))`; check `c.Err()`. Errors are `*shop2topup.Error` (use `errors.As`): branch on `e.Action` (FIX_INPUT, TOP_UP, CHOOSE_OTHER, RETRY_SOON, RETRY_LATER, CHECK_ORDER, CONTACT_SUPPORT, NONE; a bad or replaced key is `INVALID_API_KEY` with FIX_INPUT).
+
+## Docs
+
+- [AGENTS.md](AGENTS.md): rules for AI tools, every method signature, recipes (net/http, Gin, worker that buys and waits, status mapping)
+- [README.md](README.md): install, quick start, errors, webhooks, options
+- [examples/](examples/): quickstart, webhook-server; example_test.go
+- [GUIDE.md](GUIDE.md): integration guide (same for every SDK)
+- [FAQ.md](FAQ.md): short answers
+- [Go SDK docs](https://shop2topup.com/en/reseller-api/docs/sdk-go) and [Build with AI](https://shop2topup.com/en/reseller-api/docs/build-with-ai) on shop2topup.com
+- [Everything in one file](https://shop2topup.com/llms-full.txt): guide, FAQ and the four SDK readmes
+- [API reference](https://shop2topup.com/en/reseller-api/docs)
