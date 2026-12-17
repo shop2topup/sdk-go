@@ -45,7 +45,7 @@ if err := c.Err(); err != nil {
 }
 ```
 
-Catalogue: `c.Catalog.Games(ctx, nil)` → `c.Catalog.Categories(ctx, &shop2topup.CategoriesParams{GameID: id})` → `c.Catalog.Packs(ctx, &shop2topup.PacksParams{CategoryID: id})`, `c.Catalog.Fields(ctx, categoryID)` (build your form from it), `c.Catalog.Find(ctx, "free fire", nil)`.
+Catalogue: `c.Catalog.Games(ctx, nil)` → `c.Catalog.Categories(ctx, &shop2topup.CategoriesParams{GameID: id})` → `c.Catalog.Packs(ctx, &shop2topup.PacksParams{CategoryID: id})`, `c.Catalog.Fields(ctx, categoryID)` (build your form from it), `c.Catalog.Find(ctx, "free fire", nil)`. The lists are loaded once and kept 5 minutes, so searches and category pages cost no API call: make one client and reuse it.
 
 ## Money
 
@@ -167,8 +167,9 @@ To replay an old recorded message in a test, pass `Tolerance: shop2topup.NoTimes
 | `WithTimeout(d)` | 30 s per HTTP attempt |
 | `WithMaxRetries(n)` | 2 (3 attempts at most) |
 | `WithMaxRetryWait(d)` | 30 s: a longer server `retry_after` is returned at once |
+| `WithCatalogCache(d)` | 5 min: how long `Games`, `Categories`, `Packs` and `Find` reuse a loaded list; 0 = always ask the API |
 | `WithWebhookSecret(s)` | none |
-| `WithUserAgent(s)` | appended to `shop2topup-go/1.0.0 (go/<version>)` |
+| `WithUserAgent(s)` | appended to `shop2topup-go/1.1.0 (go/<version>)` |
 | `WithHTTPClient(hc)` | a new `*http.Client`; redirects are always refused |
 | `WithClock(f)`, `WithSleep(f)` | real time (for tests) |
 

@@ -34,7 +34,10 @@ type Category struct {
 	ImageURL    string
 	GameID      int64
 	GameName    string
-	Raw         json.RawMessage
+	// RegionNote says who can order from this category (countries, account or edition,
+	// sign-in needs), in plain English; "" when none is written.
+	RegionNote string
+	Raw        json.RawMessage
 }
 
 // Pack types.
@@ -54,7 +57,7 @@ type Pack struct {
 	CategoryName string
 	// Type is PackTypeTopup or PackTypeVoucher.
 	Type string
-	// InStock is refreshed about once a minute; it is not a reservation.
+	// InStock can be up to 5 minutes old in a list; it is not a reservation.
 	InStock bool
 	// Price is your unit price from the list, formatted to six decimals; "" when PricesLocked.
 	// The list sends a number: Catalog.Price is the exact value to show and pass as ExpectedPrice.
@@ -225,7 +228,8 @@ func toGame(raw json.RawMessage, o object) Game {
 func toCategory(raw json.RawMessage, o object) Category {
 	return Category{
 		ID: intOr(o["id"], 0), Name: str(o["name"]), Description: str(o["description"]), ImageURL: str(o["image_url"]),
-		GameID: intOr(o["big_category_id"], 0), GameName: str(o["big_category_name"]), Raw: copyRaw(raw),
+		GameID: intOr(o["big_category_id"], 0), GameName: str(o["big_category_name"]),
+		RegionNote: str(o["region_note"]), Raw: copyRaw(raw),
 	}
 }
 

@@ -14,7 +14,7 @@ import (
 )
 
 // Version of this SDK.
-const Version = "1.0.0"
+const Version = "1.1.0"
 
 // DefaultBaseURL is the production API.
 const DefaultBaseURL = "https://shop2topup.com/api/endpoints/v1"
@@ -35,6 +35,7 @@ type config struct {
 	timeout       time.Duration
 	maxRetries    int
 	maxRetryWait  time.Duration
+	catalogCache  time.Duration
 	webhookSecret string
 	userAgent     string
 	httpClient    *http.Client
@@ -77,6 +78,19 @@ func WithMaxRetryWait(d time.Duration) Option {
 			return errors.New("shop2topup: WithMaxRetryWait needs a duration >= 0")
 		}
 		c.maxRetryWait = d
+		return nil
+	}
+}
+
+// WithCatalogCache sets how long Catalog.Games, Categories, Packs and Find reuse a loaded list.
+// Default 5 minutes. 0 = ask the API on every call (it allows 2 calls a minute per list).
+// Catalog.Price is always live.
+func WithCatalogCache(d time.Duration) Option {
+	return func(c *config) error {
+		if d < 0 {
+			return errors.New("shop2topup: WithCatalogCache needs a duration >= 0")
+		}
+		c.catalogCache = d
 		return nil
 	}
 }
@@ -170,7 +184,7 @@ func newCore(apiKey string, opts []Option) (*core, error) {
 		return nil, sdkError(CodeInvalidAPIKeyFormat, msg)
 	}
 
-	cfg := &config{timeout: 30 * time.Second, maxRetries: 2, maxRetryWait: 30 * time.Second}
+	cfg := &config{timeout: 30 * time.Second, maxRetries: 2, maxRetryWait: 30 * time.Second, catalogCache: 5 * time.Minute}
 	for _, o := range opts {
 		if o == nil {
 			continue
@@ -210,7 +224,12 @@ func newCore(apiKey string, opts []Option) (*core, error) {
 		ua += " " + cfg.userAgent
 	}
 	dot := strings.IndexByte(key, '.')
+	var lists *listCache
+	if cfg.catalogCache > 0 {
+		lists = newListCache(cfg.catalogCache)
+	}
 	return &core{
+		lists:         lists,
 		apiKey:        key,
 		secretPart:    key[dot+1:],
 		keyID:         key[:dot],

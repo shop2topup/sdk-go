@@ -41,10 +41,13 @@ func TestAccountDataEnvelopeIsUnexpectedResponseNotRetried(t *testing.T) {
 func TestCatalogGamesCategoriesQueryAndMapping(t *testing.T) {
 	ft := newFake(
 		jsonR(200, map[string]any{"success": true, "data": []any{map[string]any{"id": 1, "name": "Mobile Games", "description": "d", "image_url": "https://img/1.webp"}}}),
-		jsonR(200, map[string]any{"success": true, "data": []any{map[string]any{"id": 12, "name": "Free Fire", "description": nil, "big_category_id": 1, "big_category_name": "Mobile Games"}}}),
+		jsonR(200, map[string]any{"success": true, "data": []any{
+			map[string]any{"id": 12, "name": "Free Fire", "description": nil, "big_category_id": 1, "big_category_name": "Mobile Games", "region_note": "Players from Thailand only."},
+			map[string]any{"id": 13, "name": "Free Fire SG", "description": nil, "big_category_id": 1, "big_category_name": "Mobile Games"},
+		}}),
 		jsonR(200, map[string]any{"success": true, "data": []any{}}),
 	)
-	c := newClient(t, ft, nil)
+	c := newClient(t, ft, nil, shop2topup.WithCatalogCache(0))
 	games, err := c.Catalog.Games(ctx, &shop2topup.CatalogOptions{Locale: "fr", WithImages: true})
 	if err != nil {
 		t.Fatal(err)
@@ -61,6 +64,8 @@ func TestCatalogGamesCategoriesQueryAndMapping(t *testing.T) {
 	eq(t, cats[0].GameID, int64(1), "gameId")
 	eq(t, cats[0].GameName, "Mobile Games", "gameName")
 	eq(t, cats[0].ImageURL, "", "imageUrl")
+	eq(t, cats[0].RegionNote, "Players from Thailand only.", "regionNote")
+	eq(t, cats[1].RegionNote, "", "no region_note on the wire")
 	if _, err := c.Catalog.Games(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +84,7 @@ func TestCatalogPacksListPriceNumberToSixDecimalMoney(t *testing.T) {
 		map[string]any{"item_id": 1001, "name": "Steam 10", "category_id": 30, "price": 10, "in_stock": false, "product_type": "voucher"},
 		map[string]any{"item_id": 1002, "name": "Big", "category_id": 30, "price": 1234.5, "in_stock": true, "product_type": "voucher"},
 	}}))
-	c := newClient(t, ft, nil)
+	c := newClient(t, ft, nil, shop2topup.WithCatalogCache(0))
 	packs, err := c.Catalog.Packs(ctx, &shop2topup.PacksParams{CategoryID: 12})
 	if err != nil {
 		t.Fatal(err)
@@ -240,7 +245,7 @@ func TestCatalogFindCaseAndAccentInsensitive(t *testing.T) {
 		}
 	})
 	ft := newFake(repeat(route, 9)...)
-	c := newClient(t, ft, nil)
+	c := newClient(t, ft, nil, shop2topup.WithCatalogCache(0))
 	ids := func(text string, o *shop2topup.FindOptions) []int64 {
 		packs, err := c.Catalog.Find(ctx, text, o)
 		if err != nil {

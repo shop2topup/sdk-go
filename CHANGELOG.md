@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0 — 2026-12-17
+
+- `Catalog.Games`, `Categories`, `Packs` and `Find` load each whole list once, keep it 5 minutes (new option `WithCatalogCache`; 0 = off) and filter it on your side, because the API now allows 2 calls a minute per list. Goroutines that start together share one load; when a reload fails the old list is used for up to one hour. `Pack.Price` and `Pack.InStock` in a list can be up to 5 minutes old; `Catalog.Price`, `Catalog.Fields`, `Players` and `Orders` are unchanged and always live. `Raw` of a category or game may carry `image_url` without `WithImages`.
+- `Category.RegionNote`: who can order from the category (countries, account or game edition, sign-in needs), in plain English, from the API's new `region_note`; `""` when none is written. Match your buyer to it before picking one of a game's categories.
+
 ## 1.0.0 — 2026-12-02
 
 First release of the Go SDK for the Shop2Topup Reseller API (contract v1, `spec/SDK_CONTRACT.md`).

@@ -38,6 +38,10 @@ func (s *AccountService) Get(ctx context.Context) (*Account, error) {
 }
 
 // CatalogService is c.Catalog: games → categories → packs, prices, per-game fields.
+//
+// The API allows 2 calls a minute for each of the three lists. So Games, Categories, Packs and
+// Find load a whole list once, keep it for 5 minutes (WithCatalogCache) and filter it on your
+// side. Price and Fields are always live.
 type CatalogService struct {
 	c   *core
 	err error
@@ -93,8 +97,27 @@ type item struct {
 	obj object
 }
 
+// canFilter: an id the server refuses (negative, over nine digits) is sent to it, so its error
+// stays the same.
+func canFilter(id int64) bool { return id >= 0 && id <= 999_999_999 }
+
+// whole gives one whole list from the cache. Only called when s.c.lists is set.
+func (s *CatalogService) whole(ctx context.Context, path string, q url.Values) (*keptList, error) {
+	return s.c.lists.get(ctx, path+"?"+q.Encode(), s.c.clock, func(once bool) (*keptList, error) {
+		body, items, err := s.request(ctx, request{method: http.MethodGet, path: path, query: q, once: once})
+		if err != nil {
+			return nil, err
+		}
+		return &keptList{body: body, items: items}, nil
+	})
+}
+
 func (s *CatalogService) list(ctx context.Context, path string, q url.Values) (object, []item, error) {
-	body, raw, err := s.c.do(ctx, request{method: http.MethodGet, path: path, query: q})
+	return s.request(ctx, request{method: http.MethodGet, path: path, query: q})
+}
+
+func (s *CatalogService) request(ctx context.Context, r request) (object, []item, error) {
+	body, raw, err := s.c.do(ctx, r)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -119,7 +142,23 @@ func (s *CatalogService) Games(ctx context.Context, opts *CatalogOptions) ([]Gam
 	if opts == nil {
 		opts = &CatalogOptions{}
 	}
-	_, items, err := s.list(ctx, "/catalog/big-categories", catalogQuery(opts.Locale, opts.WithImages))
+	const path = "/catalog/big-categories"
+	if s.c.lists != nil {
+		kept, err := s.whole(ctx, path, catalogQuery(opts.Locale, true))
+		if err != nil {
+			return nil, err
+		}
+		out := make([]Game, 0, len(kept.items))
+		for _, it := range kept.items {
+			g := toGame(it.raw, it.obj)
+			if !opts.WithImages {
+				g.ImageURL = ""
+			}
+			out = append(out, g)
+		}
+		return out, nil
+	}
+	_, items, err := s.list(ctx, path, catalogQuery(opts.Locale, opts.WithImages))
 	if err != nil {
 		return nil, err
 	}
@@ -138,11 +177,30 @@ func (s *CatalogService) Categories(ctx context.Context, p *CategoriesParams) ([
 	if p == nil {
 		p = &CategoriesParams{}
 	}
+	const path = "/catalog/categories"
+	if s.c.lists != nil && canFilter(p.GameID) {
+		kept, err := s.whole(ctx, path, catalogQuery("", true))
+		if err != nil {
+			return nil, err
+		}
+		out := []Category{}
+		for _, it := range kept.items {
+			if p.GameID != 0 && intOr(it.obj["big_category_id"], 0) != p.GameID {
+				continue
+			}
+			c := toCategory(it.raw, it.obj)
+			if !p.WithImages {
+				c.ImageURL = ""
+			}
+			out = append(out, c)
+		}
+		return out, nil
+	}
 	q := catalogQuery(p.Locale, p.WithImages)
 	if p.GameID != 0 {
 		q.Set("bigCategoryId", strconv.FormatInt(p.GameID, 10))
 	}
-	_, items, err := s.list(ctx, "/catalog/categories", q)
+	_, items, err := s.list(ctx, path, q)
 	if err != nil {
 		return nil, err
 	}
@@ -163,11 +221,27 @@ func (s *CatalogService) Packs(ctx context.Context, p *PacksParams) ([]Pack, err
 	if p == nil {
 		p = &PacksParams{}
 	}
+	const path = "/catalog/subcategories"
+	if s.c.lists != nil && canFilter(p.CategoryID) {
+		kept, err := s.whole(ctx, path, url.Values{})
+		if err != nil {
+			return nil, err
+		}
+		locked, _ := asBool(kept.body["prices_locked"])
+		out := []Pack{}
+		for _, it := range kept.items {
+			if p.CategoryID != 0 && intOr(it.obj["category_id"], 0) != p.CategoryID {
+				continue
+			}
+			out = append(out, toPack(it.raw, it.obj, locked))
+		}
+		return out, nil
+	}
 	q := catalogQuery(p.Locale, p.WithImages)
 	if p.CategoryID != 0 {
 		q.Set("categoryId", strconv.FormatInt(p.CategoryID, 10))
 	}
-	body, items, err := s.list(ctx, "/catalog/subcategories", q)
+	body, items, err := s.list(ctx, path, q)
 	if err != nil {
 		return nil, err
 	}
@@ -220,7 +294,7 @@ func (s *CatalogService) Fields(ctx context.Context, categoryID int64) ([]Field,
 }
 
 // Find returns the packs whose own name, category name or game name contains text (case- and
-// accent-insensitive for Latin letters). Three catalog calls; filtered on your side.
+// accent-insensitive for Latin letters). It searches the kept lists: no API call while they are fresh.
 func (s *CatalogService) Find(ctx context.Context, text string, opts *FindOptions) ([]Pack, error) {
 	if s.err != nil {
 		return nil, s.err

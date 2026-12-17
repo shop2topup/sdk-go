@@ -27,7 +27,7 @@ func NewOrderID() string                                   // UUID v4 from crypt
 func VerifyWebhook(rawBody []byte, signatureHeader string, opts *VerifyOptions) (*WebhookEvent, error)
 
 // Options
-WithBaseURL(string) WithTimeout(time.Duration) WithMaxRetries(int) WithMaxRetryWait(time.Duration)
+WithBaseURL(string) WithTimeout(time.Duration) WithMaxRetries(int) WithMaxRetryWait(time.Duration) WithCatalogCache(time.Duration)
 WithWebhookSecret(string) WithUserAgent(string) WithHTTPClient(*http.Client)
 WithClock(func() time.Time) WithSleep(func(context.Context, time.Duration) error)
 
@@ -38,11 +38,12 @@ WithClock(func() time.Time) WithSleep(func(context.Context, time.Duration) error
 c.Account.Get(ctx) (*Account, error)                                   // Email, Balance Money
 
 c.Catalog.Games(ctx, *CatalogOptions) ([]Game, error)                  // nil = all; {Locale, WithImages}
-c.Catalog.Categories(ctx, *CategoriesParams) ([]Category, error)       // {GameID, WithImages}; Locale has no effect here
+c.Catalog.Categories(ctx, *CategoriesParams) ([]Category, error)       // {GameID, WithImages}; .RegionNote = who can order (match the player before picking); Locale has no effect here
 c.Catalog.Packs(ctx, *PacksParams) ([]Pack, error)                     // {CategoryID}; Locale and WithImages have no effect on packs
 c.Catalog.Price(ctx, packID int64) (*PackPrice, error)                 // .Price is the exact Money to show + send
 c.Catalog.Fields(ctx, categoryID int64) ([]Field, error)              // gift-card category → empty slice
 c.Catalog.Find(ctx, text string, *FindOptions) ([]Pack, error)         // {Type: PackTypeTopup | PackTypeVoucher}
+// Games, Categories, Packs, Find: lists kept 5 min (WithCatalogCache), so call them freely with ONE client per process; Price is always live
 
 c.Players.Check(ctx, CheckParams{PackID, PlayerID, Fields}) (*PlayerCheck, error)
 

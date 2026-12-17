@@ -35,6 +35,8 @@ type core struct {
 	http          *http.Client
 	now           func() time.Time
 	sleep         func(context.Context, time.Duration) error
+	// lists is nil when WithCatalogCache(0).
+	lists *listCache
 }
 
 // Format keeps the key and the webhook secret out of every fmt verb.
@@ -89,6 +91,8 @@ type request struct {
 	body []byte
 	// noRetry429: inside Wait / WaitMany / ListAll a 429 goes back to the poll loop at once.
 	noRetry429 bool
+	// once: a single attempt, whatever maxRetries says.
+	once bool
 	// sawUncertain, when set, is turned true as soon as one attempt has an uncertain outcome
 	// (uncertainOutcome). Buy reads it to apply SDK_CONTRACT.md §10.17.
 	sawUncertain *bool
@@ -118,7 +122,7 @@ func (c *core) do(ctx context.Context, r request) (object, []byte, error) {
 			*r.sawUncertain = true
 		}
 		delay, ok := c.retryDelay(e, retries+1, !r.noRetry429)
-		if !ok || retries >= c.maxRetries {
+		if !ok || r.once || retries >= c.maxRetries {
 			return nil, nil, e
 		}
 		retries++

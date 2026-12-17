@@ -85,7 +85,7 @@ func TestHeadersOnEveryRequest(t *testing.T) {
 	get, post := ft.Calls()[0], ft.Calls()[1]
 	eq(t, get.Header.Get("Authorization"), "Bearer "+testKey, "authorization")
 	eq(t, get.Header.Get("Accept"), "application/json", "accept")
-	if !regexp.MustCompile(`^shop2topup-go/1\.0\.0 \(go/[0-9][^)]*\) my-shop/2\.1$`).MatchString(get.Header.Get("User-Agent")) {
+	if !regexp.MustCompile(`^shop2topup-go/1\.1\.0 \(go/[0-9][^)]*\) my-shop/2\.1$`).MatchString(get.Header.Get("User-Agent")) {
 		t.Fatalf("user agent %q", get.Header.Get("User-Agent"))
 	}
 	eq(t, get.Header.Get("Content-Type"), "", "no content type on GET")
@@ -168,7 +168,7 @@ func TestNewOrderIDIsUUIDv4(t *testing.T) {
 	if a == b {
 		t.Fatal("ids repeat")
 	}
-	eq(t, shop2topup.Version, "1.0.0", "version")
+	eq(t, shop2topup.Version, "1.1.0", "version")
 }
 
 func TestErrorCodesFileMatchesCatalog(t *testing.T) {
